@@ -1,0 +1,49 @@
+name: 日次データ更新（黄金ルール・ダッシュボード）
+
+# 実行時刻: 日本時間 火〜土曜 07:30（米国市場クローズ後）
+# GitHub Actions の cron は UTC 指定のため換算する:
+#   JST 07:30 = 前日 UTC 22:30
+#   JST 火〜土曜 = UTC 月〜金曜
+# よって cron は "30 22 * * 1-5"（UTC 月〜金 22:30）。
+# なお Actions のスケジュール実行は遅延・スキップがあり得る。
+# 表示側は JSON 内の基準日・取得日時を表示し、古い場合は明示する。
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-data-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@v4
+
+      - name: Python セットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 取得失敗した銘柄は前回JSONの値を保持して「取得失敗」と明示する。
+      # 全銘柄失敗時はスクリプトが異常終了し、前回JSONがそのまま残る。
+      - name: 日次バッチ実行
+        run: python3 scripts/fetch_and_compute.py
+
+      - name: JSONに変更があればコミット
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/dashboard.json data/intermediate
+          if git diff --cached --quiet; then
+            echo "変更なし。コミットしません。"
+          else
+            git commit -m "data: 日次更新 $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            git push
+          fi
