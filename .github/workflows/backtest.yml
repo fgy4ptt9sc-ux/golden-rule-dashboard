@@ -1,0 +1,40 @@
+name: 検証スクリプト実行（手動）
+
+# 全期間バックテストは日次バッチとは分離し、手動実行のみ。
+# 実行すると data/verification.json を再生成してコミットする。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@v4
+
+      - name: Python セットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: バックテスト実行
+        run: python3 scripts/backtest.py
+
+      - name: JSONに変更があればコミット
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/verification.json data/verification_tickers.json
+          if git diff --cached --quiet; then
+            echo "変更なし。コミットしません。"
+          else
+            git commit -m "data: 検証結果更新 $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            git push
+          fi
