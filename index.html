@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>指数レバレッジETF「黄金ルール」ダッシュボード</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1a1d21; --muted: #5b6470;
+    --border: #dde1e7; --accent: #2050a0;
+    --buy: #b3261e; --watch: #b25f00; --wait: #5b6470; --take: #5e35b1;
+    --warn-bg: #fff4e0; --warn-border: #e0a800;
+    --err-bg: #fdecea; --err-border: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN",
+      "Noto Sans JP", "Yu Gothic UI", sans-serif;
+    line-height: 1.55; font-size: 15px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px 12px 48px; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  h2 { font-size: 17px; margin: 28px 0 8px; border-bottom: 2px solid var(--border);
+       padding-bottom: 4px; }
+  h3 { font-size: 15px; margin: 18px 0 6px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .conclusion {
+    background: var(--card); border: 1px solid var(--border);
+    border-left: 6px solid var(--accent); border-radius: 8px;
+    padding: 12px 14px; font-size: 16px; font-weight: 600;
+  }
+  .conclusion .note { display: block; font-size: 13px; font-weight: 400;
+    color: var(--muted); margin-top: 4px; }
+  .banner { border-radius: 8px; padding: 10px 14px; margin: 10px 0;
+    font-size: 14px; }
+  .banner.warn { background: var(--warn-bg); border: 1px solid var(--warn-border); }
+  .banner.err { background: var(--err-bg); border: 1px solid var(--err-border); }
+  .meta { color: var(--muted); font-size: 13px; margin: 8px 2px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  button {
+    font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--card); cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:active { opacity: .8; }
+  .cards { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 640px) { .cards { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 960px) { .cards { grid-template-columns: 1fr 1fr 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; }
+  .card.failed { opacity: .75; border-style: dashed; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .ticker-name { font-weight: 700; font-size: 16px; }
+  .category { font-size: 11px; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700;
+    font-size: 14px; border: 2px solid; border-radius: 999px; padding: 2px 12px;
+    white-space: nowrap; }
+  .badge .icon { font-size: 13px; line-height: 1; }
+  .badge.buy_zone { color: var(--buy); border-color: var(--buy); background: #fdecea; }
+  .badge.watch { color: var(--watch); border-color: var(--watch); background: #fff4e0; }
+  .badge.wait { color: var(--wait); border-color: var(--wait); background: #eef0f3; }
+  .badge.take_profit_zone { color: var(--take); border-color: var(--take); background: #ede7f6; }
+  .badge.hold { color: var(--err-border); border-color: var(--err-border); background: var(--err-bg); }
+  .rsi-main { font-size: 30px; font-weight: 700; margin: 6px 0 0; }
+  .rsi-main .unit { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .rows { margin: 8px 0 0; font-size: 13.5px; }
+  .rows div { display: flex; justify-content: space-between; gap: 12px;
+    padding: 2px 0; border-top: 1px dotted var(--border); }
+  .rows dt { color: var(--muted); }
+  .rows dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .judge { margin-top: 8px; font-size: 13.5px; background: #f2f4f7;
+    border-radius: 8px; padding: 8px 10px; }
+  .judge div { padding: 1px 0; }
+  .on { font-weight: 700; color: var(--buy); }
+  .flags { font-size: 12px; color: var(--watch); margin-top: 6px; }
+  .table-scroll { overflow-x: auto; background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px;
+    font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: right; white-space: nowrap;
+    border-bottom: 1px solid var(--border); }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { background: #eef0f3; }
+  details { background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  .small { font-size: 13px; color: var(--muted); }
+  ul.tight { margin: 6px 0; padding-left: 20px; }
+  .form-grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 8px 0; }
+  @media (min-width: 640px) { .form-grid { grid-template-columns: 1fr 1fr 1fr; } }
+  label { font-size: 13px; color: var(--muted); display: block; }
+  input[type="text"], input[type="password"] {
+    font: inherit; width: 100%; padding: 8px; border: 1px solid var(--border);
+    border-radius: 8px; margin-top: 2px;
+  }
+  .status-msg { font-size: 13.5px; margin: 6px 0; min-height: 1.2em; }
+  footer { margin-top: 36px; font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>指数レバレッジETF「黄金ルール」ダッシュボード</h1>
+  <p class="sub">状態表示のみ。保有状況は推測しません。条件の点灯と売買の実行は分離し、
+  最終判断は本人が行ってください。</p>
+
+  <div id="conclusion" class="conclusion">読み込み中…</div>
+  <div id="global-banner"></div>
+  <p class="meta" id="data-meta"></p>
+
+  <div class="toolbar">
+    <button id="reload-json" class="primary">JSONを再取得</button>
+    <button id="toggle-dispatch">GitHub Actionsを手動実行…</button>
+  </div>
+  <div id="dispatch-panel" hidden>
+    <details open>
+      <summary>手動更新（GitHub Actions workflow_dispatch）</summary>
+      <p class="small">対象リポジトリのActions実行のみに権限を絞った
+      <strong>fine-grained PAT</strong> を使ってください。PATはこのブラウザ内
+      （localStorage）にのみ保存され、HTMLやリポジトリには含まれません。
+      GitHub Pagesは原則公開ページのため、PATを共有PC等に保存しないでください。</p>
+      <div class="form-grid">
+        <div><label>リポジトリ所有者（owner）
+          <input type="text" id="gh-owner" autocomplete="off"></label></div>
+        <div><label>リポジトリ名（repo）
+          <input type="text" id="gh-repo" autocomplete="off"></label></div>
+        <div><label>fine-grained PAT
+          <input type="password" id="gh-pat" autocomplete="off"></label></div>
+      </div>
+      <div class="toolbar">
+        <button id="run-dispatch" class="primary">日次バッチを実行</button>
+        <button id="clear-pat">保存したPATを削除</button>
+      </div>
+      <p class="status-msg" id="dispatch-status"></p>
+    </details>
+  </div>
+
+  <h2>運用判定（確定週RSI昇順＝買いラインに近い順）</h2>
+  <p class="small">物差しは週足比率RSI（ETF調整後終値 ÷ ベンチマーク、Wilder方式14週）。
+  バッジ判定は確定週（直近の完了週）のRSIを正とし、進行中の週は「暫定」として併記します。
+  暫定が32以下でもバッジは確定週基準のままです。</p>
+  <div id="cards" class="cards"></div>
+
+  <h2>検証結果</h2>
+  <div id="verification">読み込み中…</div>
+
+  <h2>設定変更履歴</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>日時</th><th>変更内容</th></tr></thead>
+    <tbody>
+      <tr><td>2026-12-10</td>
+          <td>初版。対象8銘柄＋準対象3銘柄、買いライン32／警戒35／利確圏70、
+          週足比率RSI（Wilder 14週）、確定週バッジ判定＋暫定併記。</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small">ルールや閾値を変更した場合は、ここに日時と変更内容を追記してください。</p>
+
+  <footer>
+    <p>データ出典：Yahoo Finance chart API（日足・調整後終値 adjclose）。
+    表示ページは保存済みJSON（data/dashboard.json / data/verification.json / data/verification_tickers.json）を
+    読むだけであり、ブラウザからYahoo Financeへ直接アクセスしません。
+    取得できなかった数値は推測で補わず、その旨を表示します。</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fmt1 = (v) => (v === null || v === undefined) ? "—" : Number(v).toFixed(1);
+const fmtSigned1 = (v) => (v === null || v === undefined) ? "—"
+  : (v > 0 ? "+" : "") + Number(v).toFixed(1);
+const fmtPct = (v) => (v === null || v === undefined) ? "—"
+  : (v > 0 ? "+" : "") + Number(v).toFixed(1) + "%";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const BADGE_ICONS = { circle: "●", triangle: "▲", square: "■", diamond: "◆" };
+const STATUS_LABELS = { ok: "取得済み", stale: "古い", failed: "取得失敗" };
+
+function fmtPrice(v, currency) {
+  if (v === null || v === undefined) return "取得できませんでした";
+  if (currency === "JPY") return "¥" + Math.round(v).toLocaleString("ja-JP");
+  return "$" + Number(v).toLocaleString("en-US",
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+async function fetchJson(path) {
+  const res = await fetch(path + "?t=" + Date.now(), { cache: "no-store" });
+  if (!res.ok) throw new Error(path + " HTTP " + res.status);
+  return res.json();
+}
+
+/* ---------- 総合結論 ---------- */
+function renderConclusion(data) {
+  const c = data.conclusion || {};
+  const parts = [];
+  if (c.buy_zone && c.buy_zone.length) {
+    parts.push("買い場（確定週RSI 32以下）：" +
+      c.buy_zone.map(x => `${esc(x.symbol)}（RSI ${fmt1(x.rsi)}）`).join("、"));
+  }
+  if (c.take_profit_zone && c.take_profit_zone.length) {
+    parts.push("利確圏（RSI 70以上）：" +
+      c.take_profit_zone.map(x => `${esc(x.symbol)}（RSI ${fmt1(x.rsi)}）`).join("、"));
+  }
+  if (c.divergence_active && c.divergence_active.length) {
+    parts.push("ダイバージェンス点灯中：" + c.divergence_active.map(x =>
+      `${esc(x.symbol)}（${x.kind === "bullish" ? "強気" : "弱気"}、判定日 ${esc(x.judged_date)}）`
+    ).join("、"));
+  }
+  let main;
+  if (parts.length) {
+    main = parts.join(" ／ ");
+  } else if (c.closest_to_buy_line) {
+    const x = c.closest_to_buy_line;
+    main = `買い場・利確圏・ダイバージェンス点灯中の銘柄はありません。` +
+      `買いライン最接近：${esc(x.symbol)}（確定週RSI ${fmt1(x.rsi)}、` +
+      `32まであと${fmt1(x.distance)}）`;
+  } else {
+    main = "判定できるデータがありません（取得できませんでした）。";
+  }
+  let notes = "";
+  if (c.provisional_buy_line && c.provisional_buy_line.length) {
+    notes += `<span class="note">暫定週では買いライン到達：` +
+      c.provisional_buy_line.map(x =>
+        `${esc(x.symbol)}（暫定RSI ${fmt1(x.rsi)}）`).join("、") +
+      `。バッジは確定週基準のままです。</span>`;
+  }
+  $("conclusion").innerHTML = esc(main) + notes;
+
+  let banner = "";
+  const generated = new Date(data.generated_at);
+  const ageDays = (Date.now() - generated.getTime()) / 86400000;
+  if (ageDays > 4) {
+    banner += `<div class="banner warn">判定保留・データ古い：` +
+      `最終更新から${ageDays.toFixed(1)}日経過しています。` +
+      `自動更新が止まっていないか確認してください。</div>`;
+  }
+  if (c.failed_symbols && c.failed_symbols.length) {
+    banner += `<div class="banner err">判定保留・データ古い：` +
+      `${c.failed_symbols.map(esc).join("、")} は取得失敗のため前回値を保持しています。` +
+      `正常な判定として表示していません。</div>`;
+  }
+  if (c.stale_symbols && c.stale_symbols.length) {
+    banner += `<div class="banner warn">データ古い：` +
+      `${c.stale_symbols.map(esc).join("、")} の最新バーが古くなっています。</div>`;
+  }
+  $("global-banner").innerHTML = banner;
+  $("data-meta").textContent =
+    `データ取得日時：${data.generated_at} ／ 出典：${data.source}`;
+}
+
+/* ---------- 銘柄カード ---------- */
+function divergenceText(d, label) {
+  if (!d) return `${label}：—`;
+  if (d.active) {
+    return `${label}：<span class="on">点灯中</span>（判定日 ${esc(d.judged_date)}）`;
+  }
+  return `${label}：なし` +
+    (d.judged_date ? `（直近判定日 ${esc(d.judged_date)}、点灯期間切れ）` : "");
+}
+
+function macdText(m) {
+  if (!m || !m.state) return "月足MACD：取得できませんでした";
+  const zone = m.state === "dead_zone" ? "デッドクロス圏" : "ゴールデンクロス圏";
+  let s = `月足MACD：${zone}（${esc(m.month)}確定月）`;
+  if (m.cross_occurred) {
+    s += ` <span class="on">クロス発生（${m.cross_type === "dead" ? "デッド" : "ゴールデン"}、${esc(m.last_cross_month)}）</span>`;
+  } else if (m.last_cross_month) {
+    s += `／直近クロス ${esc(m.last_cross_month)}（${m.last_cross_type === "dead" ? "デッド" : "ゴールデン"}）`;
+  }
+  return s;
+}
+
+function renderCards(data) {
+  const tickers = [...data.tickers].sort((a, b) => {
+    const ra = a.confirmed.rsi, rb = b.confirmed.rsi;
+    if (ra === null && rb === null) return 0;
+    if (ra === null) return 1;
+    if (rb === null) return -1;
+    return ra - rb;
+  });
+  $("cards").innerHTML = tickers.map((t) => {
+    const conf = t.confirmed, prov = t.provisional;
+    const failed = t.data_status === "failed";
+    let badge;
+    if (failed || !conf.badge) {
+      badge = `<span class="badge hold"><span class="icon">×</span>判定保留・データ古い</span>`;
+    } else {
+      badge = `<span class="badge ${esc(conf.badge.key)}">` +
+        `<span class="icon">${BADGE_ICONS[conf.badge.icon] || ""}</span>` +
+        `${esc(conf.badge.label)}</span>`;
+    }
+    const category = t.category === "semi" ? "準対象（サイズ注意）" : "対象";
+    const distance = conf.distance_to_buy_line;
+    const distanceText = distance === null ? "—"
+      : distance > 0 ? `32まであと ${fmt1(distance)}`
+      : `32を ${fmt1(-distance)} 下回る`;
+    const provText = prov
+      ? `${fmt1(prov.rsi)}（暫定、${esc(prov.week_end_date)}時点）` +
+        (prov.buy_line_reached ? ` <span class="on">暫定で買いライン到達</span>` : "")
+      : "—（進行中の週なし）";
+    const bearishRow = (conf.badge && conf.badge.key === "take_profit_zone")
+      ? `<div>${divergenceText(t.divergence_bearish, "弱気ダイバージェンス")}</div>` : "";
+    const flags = (t.quality_flags && t.quality_flags.length)
+      ? `<div class="flags">データ品質フラグ：${t.quality_flags.map(esc).join("／")}</div>` : "";
+    const errorRow = failed
+      ? `<div class="flags">取得失敗：${esc(t.error || "")}` +
+        (t.fetched_at ? `（前回取得 ${esc(t.fetched_at)} の値を保持）` : "") + `</div>` : "";
+    return `<article class="card${failed ? " failed" : ""}">
+      <div class="card-head">
+        <div><span class="ticker-name">${esc(t.name)}</span>
+          <span class="category">${category}</span></div>
+        ${badge}
+      </div>
+      <div class="rsi-main">${fmt1(conf.rsi)}<span class="unit"> 確定週比率RSI` +
+        (conf.week_end_date ? `（${esc(conf.week_end_date)}週）` : "") + `</span></div>
+      <dl class="rows">
+        <div><dt>最新調整後終値</dt><dd>${fmtPrice(t.latest_adjclose, t.currency)}` +
+          (t.latest_date ? `（基準日 ${esc(t.latest_date)}）` : "") + `</dd></div>
+        <div><dt>暫定RSI</dt><dd>${provText}</dd></div>
+        <div><dt>RSI前週比</dt><dd>${fmtSigned1(conf.rsi_change)}</dd></div>
+        <div><dt>買いライン32までの距離</dt><dd>${distanceText}</dd></div>
+        <div><dt>ベンチマーク</dt><dd>${esc(t.benchmark_name)}（${esc(t.benchmark)}）</dd></div>
+        <div><dt>データ取得状態</dt><dd>${STATUS_LABELS[t.data_status] || esc(t.data_status)}` +
+          (t.fetched_at ? `（取得 ${esc(t.fetched_at)}）` : "") + `</dd></div>
+      </dl>
+      <div class="judge">
+        <div>${divergenceText(t.divergence_bullish, "強気ダイバージェンス")}</div>
+        ${bearishRow}
+        <div>RSI反転：${t.rsi_reversal && t.rsi_reversal.active
+          ? `<span class="on">あり</span>（判定日 ${esc(t.rsi_reversal.judged_date)}）`
+          : "なし"}</div>
+        <div>${macdText(t.monthly_macd)}</div>
+      </div>
+      ${flags}${errorRow}
+    </article>`;
+  }).join("");
+}
+
+/* ---------- 検証結果 ---------- */
+function aggCells(a) {
+  if (!a || a.count === 0) return `<td colspan="5">—</td>`;
+  return `<td>${a.count}${a.open_count ? `（未決済${a.open_count}）` : ""}</td>` +
+    `<td>${fmt1(a.win_rate)}%</td><td>${fmtPct(a.mean)}</td>` +
+    `<td>${fmtPct(a.median)}</td><td>${fmtPct(a.worst_mae)}</td>`;
+}
+function aggCellsNon(a) {
+  if (!a || a.count === 0) return `<td colspan="4">—</td>`;
+  return `<td>${a.count}${a.open_count ? `（未決済${a.open_count}）` : ""}</td>` +
+    `<td>${fmt1(a.win_rate)}%</td><td>${fmtPct(a.mean)}</td><td>${fmtPct(a.median)}</td>`;
+}
+
+function renderVerification(v) {
+  const tickers = Object.values(v.tickers || {});
+  const order = ["SOXL","TECL","TQQQ","SPXL","SSO","QLD","UDOW","FAS","TNA","KORU","1570.T"];
+  tickers.sort((a, b) => order.indexOf(a.symbol) - order.indexOf(b.symbol));
+
+  let html = "";
+  if (v.reproduced) {
+    html += `<p class="small">自前計算結果は、提示されたエビデンス表と許容差内` +
+      `（回数一致、勝率±0.6pt、平均・中央値・最悪MAE±1.5pt）で一致しています。` +
+      `検証データ生成日時：${esc(v.generated_at)}／出典：${esc(v.source)}</p>`;
+  } else {
+    html += `<div class="banner warn">自前計算結果が提示エビデンスと一致しない` +
+      `銘柄があるため、「検証済み」とは表示しません。差異は各銘柄の突合結果を` +
+      `参照してください。検証データ生成日時：${esc(v.generated_at)}</div>`;
+  }
+
+  html += `<h3>検証成績（手数料・スリッページ控除前）</h3>
+  <div class="table-scroll"><table>
+    <thead>
+      <tr><th rowspan="2">銘柄（検証開始）</th>
+          <th colspan="5">重複含む独立集計</th><th colspan="4">非重複集計</th></tr>
+      <tr><th>回数</th><th>勝率</th><th>平均</th><th>中央値</th><th>最悪MAE</th>
+          <th>回数</th><th>勝率</th><th>平均</th><th>中央値</th></tr>
+    </thead><tbody>`;
+  for (const t of tickers) {
+    if (t.error) {
+      html += `<tr><td>${esc(t.name)}</td><td colspan="9">取得できませんでした（${esc(t.error)}）</td></tr>`;
+      continue;
+    }
+    html += `<tr><td>${esc(t.name)}（${esc(t.data_start)}〜${esc(t.data_end)}）` +
+      `${t.category === "semi" ? " ※準対象" : ""}</td>` +
+      aggCells(t.independent) + aggCellsNon(t.non_overlapping) + `</tr>`;
+  }
+  html += `</tbody></table></div>
+  <p class="small">未決済シグナルは最新週終値で時価評価して含めています（回数欄に明示）。
+  MAEは週足終値ベースの保有中最大含み損です。過去の勝率は将来を保証しません。
+  サイズは最悪MAEを前提に決めてください。</p>`;
+
+  html += `<h3>検証成績（往復0.2%控除後）</h3>
+  <div class="table-scroll"><table>
+    <thead>
+      <tr><th rowspan="2">銘柄</th><th colspan="3">独立集計</th><th colspan="3">非重複集計</th></tr>
+      <tr><th>勝率</th><th>平均</th><th>中央値</th><th>勝率</th><th>平均</th><th>中央値</th></tr>
+    </thead><tbody>`;
+  for (const t of tickers) {
+    if (t.error) continue;
+    const i = t.independent, n = t.non_overlapping;
+    html += `<tr><td>${esc(t.symbol)}</td>` +
+      `<td>${fmt1(i.win_rate_after_cost)}%</td><td>${fmtPct(i.mean_after_cost)}</td>` +
+      `<td>${fmtPct(i.median_after_cost)}</td>` +
+      `<td>${fmt1(n.win_rate_after_cost)}%</td><td>${fmtPct(n.mean_after_cost)}</td>` +
+      `<td>${fmtPct(n.median_after_cost)}</td></tr>`;
+  }
+  html += `</tbody></table></div>`;
+
+  /* アウトオブサンプル */
+  html += `<h3>アウトオブサンプル的確認（2020年以降のエントリーのみ、独立集計）</h3>
+  <div class="table-scroll"><table>
+    <thead><tr><th>銘柄</th><th>回数</th><th>勝率</th><th>平均</th><th>中央値</th></tr></thead><tbody>`;
+  for (const t of tickers) {
+    if (t.error) continue;
+    const o = t.out_of_sample_2020;
+    html += `<tr><td>${esc(t.symbol)}</td><td>${o.count}</td>` +
+      `<td>${fmt1(o.win_rate)}%</td><td>${fmtPct(o.mean)}</td><td>${fmtPct(o.median)}</td></tr>`;
+  }
+  html += `</tbody></table></div>
+  <p class="small">閾値32は過去データから選んだ値です。各銘柄2〜4回程度と標本が薄いため、
+  勝率は参考値です。</p>`;
+
+  /* シグナル明細 */
+  html += `<details><summary>シグナル単位の記録（エントリー日・出口日・保有週数・損益率・MAE・MFE）</summary>`;
+  for (const t of tickers) {
+    if (t.error) continue;
+    html += `<h3>${esc(t.name)}</h3><div class="table-scroll"><table>
+      <thead><tr><th>エントリー</th><th>出口</th><th>保有週数</th><th>損益率</th>
+      <th>MAE</th><th>MFE</th><th>出口理由</th></tr></thead><tbody>`;
+    for (const s of t.signals) {
+      const ret = s.closed ? s.return_pct : s.mtm_return_pct;
+      html += `<tr><td>${esc(s.entry_date)}（RSI ${fmt1(s.entry_rsi)}）</td>` +
+        `<td>${s.closed ? esc(s.exit_date) : "未決済（時価評価 " + esc(s.mtm_date) + "）"}</td>` +
+        `<td>${s.closed ? s.holding_weeks : s.weeks_held_so_far + "（継続中）"}</td>` +
+        `<td>${fmtPct(ret)}</td><td>${fmtPct(s.mae_pct)}</td><td>${fmtPct(s.mfe_pct)}</td>` +
+        `<td>${s.exit_reason === "rsi_below_70_after_70" ? "70到達後の70割れ"
+              : s.exit_reason === "max_hold_156w" ? "保有上限156週" : "—"}</td></tr>`;
+    }
+    html += `</tbody></table></div>`;
+  }
+  html += `</details>`;
+
+  /* 年度別・相場環境別・ウォークフォワード・閾値感度 */
+  html += `<details><summary>年度別・相場環境別・ウォークフォワード・閾値感度（参考）</summary>`;
+  for (const t of tickers) {
+    if (t.error) continue;
+    html += `<h3>${esc(t.name)}</h3>`;
+    const years = Object.entries(t.yearly || {});
+    if (years.length) {
+      html += `<p class="small">年度別（エントリー年、独立集計）：` +
+        years.map(([y, a]) => `${y}年 ${a.count}回 勝率${fmt1(a.win_rate)}% 平均${fmtPct(a.mean)}`)
+          .join("／") + `</p>`;
+    }
+    const r = t.regime || {};
+    const regimeText = (label, a) => a && a.count
+      ? `${label} ${a.count}回 勝率${fmt1(a.win_rate)}% 平均${fmtPct(a.mean)}` : `${label} 0回`;
+    html += `<p class="small">相場環境別（エントリー週のベンチマーク終値 vs 200週移動平均）：` +
+      [regimeText("200週線より上", r.above_200w_sma),
+       regimeText("200週線より下", r.below_200w_sma),
+       regimeText("分類不可", r.unknown)].join("／") + `</p>`;
+    const wf = (t.walk_forward && t.walk_forward.folds) || [];
+    html += `<p class="small">ウォークフォワード（学習期間で閾値30〜35から平均最良を選択）：` +
+      wf.map(f => `${f.test_start.slice(0,4)}〜${f.test_end.slice(0,4)}年 ` +
+        `選択閾値${f.chosen_threshold ?? "—"} ` +
+        (f.test_at_chosen ? `${f.test_at_chosen.count}回 平均${fmtPct(f.test_at_chosen.mean)}` : "—") +
+        `（固定32：${f.test_at_32.count}回 平均${fmtPct(f.test_at_32.mean)}）`).join("／") +
+      `。標本が薄いため参考値です。</p>`;
+    const sens = t.threshold_sensitivity || {};
+    html += `<p class="small">閾値感度（独立集計の平均／最悪MAE）：` +
+      Object.entries(sens).map(([th, a]) =>
+        `${th}：${a.count}回 ${fmtPct(a.mean)}／${fmtPct(a.worst_mae)}`).join("、") + `</p>`;
+    if (t.small_sample_note) {
+      html += `<p class="small">${esc(t.small_sample_note)}</p>`;
+    }
+  }
+  html += `</details>`;
+
+  /* 検証仕様とルール要約 */
+  const m = v.method || {};
+  html += `<h3>検証仕様</h3><ul class="tight">
+    <li>検証期間：各ETFの設定日以降、取得可能な全期間（銘柄ごとに上表へ明記）。</li>
+    <li>エントリー：${esc(m.entry || "")}</li>
+    <li>出口：${esc(m.exit || "")}</li>
+    <li>MAE/MFE：${esc(m.mae_mfe || "")}</li>
+    <li>コスト：${esc(m.cost || "")}</li>
+    <li>集計：${esc(m.aggregations || "")}</li>
+    <li>相場環境の定義：${esc(m.regime_definition || "")}</li>
+    <li>未決済：${esc(m.open_signals || "")}</li>
+  </ul>
+  <h3>ルール要約</h3><ul class="tight">
+    <li>対象：SOXL・TECL・TQQQ・SPXL・SSO・QLD・UDOW・FAS。
+        準対象（サイズ注意）：TNA・KORU・1570。</li>
+    <li>入口：第1打は週足比率RSI 32以下で資金の50%。第2打（残り50%）は
+        RSI 31以下／強気ダイバージェンス／RSI反転のいずれか早い方。</li>
+    <li>禁止：比率RSI 35以上では買わない。下落率だけでは買わない。</li>
+    <li>利確：比率RSI 70以上到達後、弱気ダイバージェンス確定後の70割れで全売却。</li>
+    <li>最終撤退：月足比率MACDのデッドクロスが確定月に新規発生したら全売却
+        （デッドクロス圏に滞留しているだけでは新規シグナルではない）。</li>
+    <li>サイズ：最悪ドローダウン（MAE）を前提に決める。浅いDDの銘柄を選ぶことは
+        ポジションを小さくすることと等価で、銘柄を増やす理由にはならない。</li>
+  </ul>`;
+
+  /* 対象外 */
+  const excluded = Object.values(v.excluded || {});
+  html += `<h3>対象外銘柄（カード表示なし）</h3>
+  <p class="small">NUGT（金鉱株）・YINN（中国株）・EDC（新興国）・ERX（エネルギー）は、
+  原指数に長期上昇ドリフトが無く、同じ物差しでも勝率が崩壊するため対象外です。
+  以下は提示された実測値（2009年〜の検証）と、自前計算値（設定日以降の全期間、
+  独立集計、未決済は時価評価）の併記です。</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>銘柄</th><th>提示値</th><th>自前計算値</th></tr></thead><tbody>`;
+  for (const t of excluded) {
+    if (t.error) {
+      html += `<tr><td>${esc(t.symbol)}</td><td colspan="2">取得できませんでした</td></tr>`;
+      continue;
+    }
+    const u = t.user_evidence || {};
+    const userText = [
+      u.win_rate !== undefined ? `勝率${u.win_rate}%` : null,
+      u.mean !== undefined ? `平均${fmtPct(u.mean)}` : null,
+      u.worst_dd !== undefined ? `最悪DD${fmtPct(u.worst_dd)}` : null,
+    ].filter(Boolean).join("／") || "—";
+    const i = t.independent;
+    html += `<tr><td>${esc(t.name)}（${esc(t.data_start)}〜）</td><td>${userText}</td>` +
+      `<td>${i.count}回 勝率${fmt1(i.win_rate)}% 平均${fmtPct(i.mean)} ` +
+      `最悪MAE${fmtPct(i.worst_mae)}</td></tr>`;
+  }
+  html += `</tbody></table></div>
+  <p class="small">閾値の感度（提示値）：32〜33が最良。35に緩めると最悪DDが深くなり
+  （SOXL −69%）、38では勝率も落ちる。30まで厳しくすると回数が減りすぎる。
+  自前計算の閾値感度は上記「参考」セクションを参照してください。</p>`;
+
+  $("verification").innerHTML = html;
+}
+
+/* ---------- 読み込み ---------- */
+async function loadAll() {
+  try {
+    const data = await fetchJson("data/dashboard.json");
+    renderConclusion(data);
+    renderCards(data);
+  } catch (e) {
+    $("conclusion").textContent = "ダッシュボードデータを取得できませんでした。";
+    $("global-banner").innerHTML =
+      `<div class="banner err">data/dashboard.json の取得に失敗しました（${esc(e.message)}）。` +
+      `判定は表示しません。</div>`;
+    $("cards").innerHTML = "";
+  }
+  try {
+    const v = await fetchJson("data/verification.json");
+    const vt = await fetchJson("data/verification_tickers.json");
+    v.tickers = vt.tickers;
+    renderVerification(v);
+  } catch (e) {
+    $("verification").innerHTML =
+      `<div class="banner err">検証データを取得できませんでした（${esc(e.message)}）。</div>`;
+  }
+}
+
+$("reload-json").addEventListener("click", loadAll);
+
+/* ---------- workflow_dispatch ---------- */
+const LS_KEYS = { owner: "grd_gh_owner", repo: "grd_gh_repo", pat: "grd_gh_pat" };
+$("toggle-dispatch").addEventListener("click", () => {
+  const panel = $("dispatch-panel");
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) {
+    $("gh-owner").value = localStorage.getItem(LS_KEYS.owner) || "";
+    $("gh-repo").value = localStorage.getItem(LS_KEYS.repo) || "";
+    $("gh-pat").value = localStorage.getItem(LS_KEYS.pat) || "";
+  }
+});
+$("clear-pat").addEventListener("click", () => {
+  localStorage.removeItem(LS_KEYS.pat);
+  $("gh-pat").value = "";
+  $("dispatch-status").textContent = "保存したPATを削除しました。";
+});
+$("run-dispatch").addEventListener("click", async () => {
+  const owner = $("gh-owner").value.trim();
+  const repo = $("gh-repo").value.trim();
+  const pat = $("gh-pat").value.trim();
+  const status = $("dispatch-status");
+  if (!owner || !repo || !pat) {
+    status.textContent = "owner・repo・PATをすべて入力してください。";
+    return;
+  }
+  localStorage.setItem(LS_KEYS.owner, owner);
+  localStorage.setItem(LS_KEYS.repo, repo);
+  localStorage.setItem(LS_KEYS.pat, pat);
+  status.textContent = "実行をリクエスト中…";
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/` +
+      `${encodeURIComponent(repo)}/actions/workflows/daily.yml/dispatches`,
+      {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + pat,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ ref: "main" }),
+      });
+    if (res.status === 204) {
+      status.textContent =
+        "日次バッチの実行を受け付けました。完了後（数分程度）に「JSONを再取得」を押してください。";
+    } else {
+      const text = await res.text();
+      status.textContent = `実行リクエストに失敗しました（HTTP ${res.status}）。` +
+        `PATの権限（対象リポジトリのActions実行のみ）とowner/repoを確認してください。${text.slice(0, 200)}`;
+    }
+  } catch (e) {
+    status.textContent = "実行リクエストに失敗しました：" + e.message;
+  }
+});
+
+loadAll();
+</script>
+</body>
+</html>
