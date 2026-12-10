@@ -14,8 +14,10 @@
 
 from __future__ import annotations
 
+import http.cookiejar
 import json
 import math
+import random
 import time
 import urllib.error
 import urllib.parse
@@ -24,6 +26,35 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 JST = ZoneInfo("Asia/Tokyo")
+
+_USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+               "AppleWebKit/537.36 (KHTML, like Gecko) "
+               "Chrome/120.0 Safari/537.36")
+
+_opener = None
+
+
+def _get_opener():
+    """Cookie を保持する opener を返す（初回に Yahoo へ接続して Cookie を取得）。
+
+    GitHub Actions 等の共有IPでは Yahoo chart API が 429 を返しやすい。
+    事前に fc.yahoo.com へ接続して Cookie を得てから API を叩くと
+    通る場合があるため、その対策として使う。失敗しても通常の opener で続行する。
+    """
+    global _opener
+    if _opener is not None:
+        return _opener
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(jar))
+    opener.addheaders = [("User-Agent", _USER_AGENT),
+                         ("Accept", "application/json")]
+    try:
+        opener.open("https://fc.yahoo.com", timeout=15).read()
+    except Exception:
+        pass  # Cookie 取得失敗時はそのまま続行（推測で補完しない）
+    _opener = opener
+    return _opener
 
 # ---------------------------------------------------------------------------
 # 銘柄定義
@@ -92,7 +123,7 @@ class FetchError(Exception):
 
 
 def fetch_daily(symbol: str, period1: int, period2: int, tz_name: str,
-                retries: int = 3) -> dict:
+                retries: int = 5) -> dict:
     """Yahoo chart API から日足を取得し、取引所TZの日付で整形して返す。
 
     戻り値: {
@@ -112,19 +143,25 @@ def fetch_daily(symbol: str, period1: int, period2: int, tz_name: str,
     })
     last_err = None
     payload = None
+    opener = _get_opener()
     for attempt in range(retries):
         host = hosts[attempt % len(hosts)]
         url = f"https://{host}{path}?{query}"
         req = urllib.request.Request(url, headers={
-            "User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                           "AppleWebKit/537.36 (KHTML, like Gecko) "
-                           "Chrome/120.0 Safari/537.36"),
+            "User-Agent": _USER_AGENT,
             "Accept": "application/json",
         })
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with opener.open(req, timeout=30) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
             break
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code == 429:
+                # レート制限: 長めの待機 + ジッタで再試行する
+                time.sleep(15 * (attempt + 1) + random.uniform(0, 5))
+            else:
+                time.sleep(2 * (attempt + 1))
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
             last_err = e
             time.sleep(2 * (attempt + 1))
